@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.2.0+atk1 - ATK defensive read-only fork
+
+- Removed all execution capability from the code: `runner.py`, `context.py`,
+  `context.example.yaml`, the `assist`/`auto` MCP modes, the run/install/env/
+  which/plan-install/context MCP tools, and the `build` command.
+- MCP: four read tools; prompts replaced with `explain_finding` and
+  `defender_brief`; every result labelled as untrusted reference data.
+- Replaced the default source list with a short defensive set (IR/forensics,
+  hardening, RF/SDR/DSP).
+- Added `TestNoExecution` guard tests; removed tests for deleted code.
+- Added rotating file logging (`logs\atk_grimoire.log`).
+- Added Windows launchers: Setup, Update Library, Start Web, Start MCP, Run Tests.
+- Removed the bundled sample index; it is built from the new list on first update.
+
 All notable changes to Grimoire are documented here.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),

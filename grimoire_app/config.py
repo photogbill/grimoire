@@ -33,10 +33,11 @@ def _user_home():
 HOME = _user_home()
 DATA = Path(os.environ.get("GRIMOIRE_DATA", HOME / "data"))
 SRC_DIR = DATA / "sources"
-BUILD_DIR = DATA / "build"
 INDEX_DB = DATA / "index.db"
 INDEX_STATE = DATA / "index_state.json"   # per-source revision -> incremental reindex
 CUSTOM_DIR = HOME / "custom"
+# ATK fork: rotating log file lives beside the code (see grimoire_app/log.py)
+LOG_DIR = Path(os.environ.get("GRIMOIRE_LOGS", HOME / "logs"))
 
 
 def _env_flag(name: str) -> bool:

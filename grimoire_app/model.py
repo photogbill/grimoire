@@ -87,8 +87,8 @@ def _sparse_paths(s):
     """Which paths to sparse-checkout for a source: an explicit ``sparse:`` list
     wins; otherwise its ``docs_dir`` subtree; otherwise only its doc files
     (_doc_patterns) - so code, binaries and archives in a repo never land on disk.
-    Native-build sources are scoped too: the optional `build` widens a checkout
-    to the full repo only when it actually runs mdbook/mkdocs."""
+    (ATK fork: the upstream `build` command, which ran each source's own
+    mdbook/mkdocs, has been removed - search reads the raw docs.)"""
     if s.get("sparse"):
         return s["sparse"]
     if s.get("docs_dir"):
@@ -248,47 +248,6 @@ def cmd_fetch(args):
             if _clone_repo(name, repo, dest, sparse) and prune:
                 _prune_git(dest)
     print("[=] fetch done")
-
-
-# --------------------------------------------------------------------------- #
-# build (optional native builders; search works without it)
-# --------------------------------------------------------------------------- #
-def _have(tool):
-    return subprocess.run(["bash", "-lc", f"command -v {tool}"],
-                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
-
-def _widen_for_build(name, src: Path):
-    """fetch checks out only doc files; a native builder also needs the repo's
-    config/theme/scripts, so materialise the full tree (blobs are fetched on
-    demand) right before building. The next fetch narrows it back to docs."""
-    if (src / ".git").is_dir():
-        subprocess.run(["git", "-C", str(src), "sparse-checkout", "disable"], check=False)
-    else:
-        print(f"[!] {name}: pruned checkout holds only doc files - native build may "
-              "fail; re-fetch without --prune-git to build it")
-
-
-def cmd_build(args):
-    config.BUILD_DIR.mkdir(parents=True, exist_ok=True)
-    for s in load_sources():
-        name, kind = s["name"], s.get("build", "markdown")
-        src = config.SRC_DIR / name
-        if not src.exists():
-            continue
-        out = config.BUILD_DIR / name
-        if kind == "mdbook" and _have("mdbook"):
-            _widen_for_build(name, src)
-            print(f"[+] {name}: mdbook build")
-            subprocess.run(["mdbook", "build", "-d", str(out)], cwd=src, check=False)
-        elif kind == "mkdocs" and _have("mkdocs"):
-            _widen_for_build(name, src)
-            print(f"[+] {name}: mkdocs build")
-            subprocess.run(["mkdocs", "build", "-d", str(out)], cwd=src, check=False)
-        else:
-            # jekyll/hugo/markdown or builder missing: search uses raw markdown,
-            # so a native build is not required to use the tool.
-            print(f"[=] {name}: no native build ({kind}); markdown indexed directly")
-    print("[=] build done")
 
 
 # --------------------------------------------------------------------------- #
@@ -617,7 +576,7 @@ def cmd_clean(args):
     """Remove generated data so a later fetch/index rebuilds it from scratch.
 
     By default only the search index (index.db + its incremental state) is
-    dropped. ``--sources`` also removes the cloned repos and native builds;
+    dropped. ``--sources`` also removes the cloned repos;
     ``--all`` wipes the whole data/ dir. The manifest (sources.yaml) and your
     own custom/ docs are never touched."""
     import shutil
@@ -629,7 +588,7 @@ def cmd_clean(args):
     else:
         targets = [config.INDEX_DB, config.INDEX_STATE]
         if drop_sources:
-            targets += [config.SRC_DIR, config.BUILD_DIR]
+            targets += [config.SRC_DIR]
 
     existing = [t for t in targets if t.exists()]
     if not existing:

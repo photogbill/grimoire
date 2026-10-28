@@ -24,8 +24,9 @@ ENV/
 sources.yaml.bak
 .sources.seed.yaml
 
-# Engagement context (may hold target/scope details - keep out of git)
-context.yaml
+# ATK fork: log files (written beside the code, see grimoire_app/log.py)
+/logs/
+/.tmp/
 
 # Editor / OS noise
 .DS_Store

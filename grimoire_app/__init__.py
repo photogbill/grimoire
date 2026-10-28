@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Penthertz (Sébastien Dudek)
-"""Grimoire - offline pentest documentation aggregator + unified search.
+"""ATK Grimoire - offline, read-only reference library + unified search
+(defensive fork of Penthertz Grimoire; no execution capability).
 
 Split cleanly into MVC layers:
   config      filesystem paths + indexing constants (the single source of truth)

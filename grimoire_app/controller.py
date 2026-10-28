@@ -15,7 +15,10 @@ import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import config, model, view
+from . import config, log, model, view
+
+_log = log.get("cli")
+_http_log = log.get("http")
 
 # Live state of a web-triggered update (fetch + reindex), shared across requests.
 UPDATE = {"running": False, "log": [], "rc": None}
@@ -36,6 +39,7 @@ def _start_update(only=None):
         if only:
             cmd += ["--only", only]
         UPDATE["log"].append("$ " + " ".join(cmd))
+        _log.info("web update started: %s", " ".join(cmd))
         try:
             p = subprocess.Popen(cmd, cwd=str(config.ROOT), stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT, text=True, bufsize=1)
@@ -46,8 +50,10 @@ def _start_update(only=None):
             p.wait()
             UPDATE["rc"] = p.returncode
             UPDATE["log"].append(f"[=] update finished (rc={p.returncode})")
+            _log.info("web update finished rc=%s", p.returncode)
         except Exception as e:
             UPDATE["log"].append(f"[!] {e}")
+            _log.exception("web update failed")
             UPDATE["rc"] = -1
         finally:
             UPDATE["running"] = False
@@ -58,8 +64,8 @@ def _start_update(only=None):
 
 def make_handler():
     class H(BaseHTTPRequestHandler):
-        def log_message(self, *a):  # quiet
-            pass
+        def log_message(self, fmt, *a):  # to the log file, never the console
+            _http_log.info("%s %s", self.address_string(), fmt % a)
 
         def _send(self, code, body, ctype="text/html; charset=utf-8", headers=None):
             if isinstance(body, str):
@@ -278,8 +284,9 @@ def cmd_sources(args):
 def main():
     config.ensure_user_files()   # seed per-user sources.yaml/custom when installed
     p = argparse.ArgumentParser(
-        description="Grimoire - offline pentest docs aggregator + search.",
-        epilog="by Penthertz (https://penthertz.com) - part of the RF-Swift toolkit")
+        description="ATK Grimoire - offline, read-only reference library + search "
+                    "(defensive fork; no execution).",
+        epilog="Fork of Grimoire by Penthertz (https://penthertz.com), MIT licensed.")
     sub = p.add_subparsers(dest="cmd", required=True)
     f = sub.add_parser("fetch", help="clone/update all sources")
     f.add_argument("--only", nargs="*", help="limit to these source names")
@@ -287,8 +294,6 @@ def main():
                    help="delete each source's .git after clone to save space (~40%%). "
                         "Default keeps it for fast incremental `git pull` updates.")
     f.set_defaults(func=model.cmd_fetch)
-    b = sub.add_parser("build", help="run native builders (optional)")
-    b.set_defaults(func=model.cmd_build)
     i = sub.add_parser("index", help="(re)build the search index (incremental)")
     i.add_argument("--force", action="store_true", help="full rebuild, ignore change detection")
     i.set_defaults(func=model.cmd_index)
@@ -311,7 +316,7 @@ def main():
     cl = sub.add_parser("clean",
                         help="remove the search index (and optionally fetched sources)")
     cl.add_argument("--sources", action="store_true",
-                    help="also delete cloned sources and native builds")
+                    help="also delete cloned sources")
     cl.add_argument("--all", action="store_true",
                     help="wipe the entire data/ directory")
     cl.set_defaults(func=model.cmd_clean)
@@ -322,18 +327,23 @@ def main():
     sc.add_argument("--from", dest="from_file", metavar="FILE",
                     help="replace the manifest with this YAML file")
     sc.set_defaults(func=cmd_sources)
-    m = sub.add_parser("mcp", help="serve over MCP (stdio) so an AI model can attach")
-    m.add_argument("--context", metavar="FILE",
-                   help="engagement context YAML (targets, hardware, SIM, RF, scope)")
-    m.add_argument("--mode", choices=["read", "assist", "auto"], default="read",
-                   help="read=knowledge only (default); assist=execute with per-call "
-                        "approval; auto=autonomous execution (authorized use only)")
-    m.add_argument("--scope", nargs="*", metavar="TARGET",
-                   help="authorized targets/CIDRs; exec refuses out-of-scope hosts "
-                        "(merged with context targets:)")
+    m = sub.add_parser("mcp", help="serve the read-only library over MCP (stdio) "
+                                   "so a local model can look things up")
     m.set_defaults(func=_cmd_mcp)
     args = p.parse_args()
-    args.func(args)
+    _log.info("command start: %s (home=%s)", args.cmd, config.HOME)
+    if args.cmd in ("all", "update", "fetch", "index"):
+        log.tee_stdout("update_last.log")   # progress also saved to logs/update_last.log
+    try:
+        args.func(args)
+    except SystemExit as e:
+        if e.code not in (None, 0):
+            _log.error("command %s exited: %s", args.cmd, e.code)
+        raise
+    except Exception:
+        _log.exception("command %s crashed", args.cmd)
+        raise
+    _log.info("command end: %s", args.cmd)
 
 
 def _cmd_mcp(args):

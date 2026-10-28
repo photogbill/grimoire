@@ -35,8 +35,8 @@ def _color(code, s):
 def banner() -> str:
     return (
         _color("38;5;141", _ART) + "\n"
-        "  " + _color("38;5;141", "offensive knowledge, offline") +
-        "  " + _color("2", "- one search box for every playbook") + "\n"
+        "  " + _color("38;5;141", "ATK - defensive reference, offline (read-only)") +
+        "  " + _color("2", "- look it up, cite it (no execution)") + "\n"
         "  " + _color("38;5;75", "Penthertz") + _color("2", "  https://penthertz.com") +
         _color("2", "   |   part of the RF-Swift toolkit") + "\n"
     )
