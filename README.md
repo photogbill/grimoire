@@ -18,6 +18,11 @@ that a local model can query. This fork keeps exactly that and nothing else:
 The upstream reading list was also replaced with a short defensive one:
 incident response and forensics, hardening guidance, and RF/SDR/DSP education.
 
+> **This is not an offensive toolkit.** The upstream project describes itself
+> as "offensive knowledge, offline"; this fork is the opposite on purpose. It
+> holds defensive reference reading only, it is read-only, and it has no code
+> that can run a command. See "The no-execution guarantee" below.
+
 ## Quick start (Windows)
 
 Run these from this folder, in order:
@@ -47,6 +52,22 @@ Set `GRIMOIRE_LOG_LEVEL=DEBUG` for more detail.
 - Or add a `type: local` entry to `sources.yaml` pointing at a folder on D:\
   (an example is in the file's header).
 - Then run `Update Library.bat`.
+
+## MITRE ATT&CK and D3FEND
+
+Two sources are data, not documents: ATT&CK is one large JSON file and D3FEND's
+technique list is a CSV. `Update Library.bat` downloads each file and rewrites
+it as one short page per technique - what it is, how it is detected, what to do
+about it - in the source's `_generated` folder, then indexes those pages. So a
+search for `T1059.001`, or CyberWolf looking up a finding's technique, lands on
+readable text. The rewrite is plain text handling (`grimoire_app\convert.py`);
+it runs nothing.
+
+Both are (c) The MITRE Corporation and are used under MITRE's terms of use,
+which allow research, development and commercial use and require the copyright
+notice on every copy - so every generated page ends with it, and ATT&CK's
+licence file is saved beside the data. To leave them out, delete their two
+entries at the end of `sources.yaml`.
 
 ## Connecting a local model (MCP)
 

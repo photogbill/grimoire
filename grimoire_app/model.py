@@ -206,6 +206,49 @@ def _fetch_pdf(name, url, dest):
     except Exception as e:
         print(f"[!] {name}: PDF download failed ({e})")
 
+# ATK fork (2026-12-04): a source may be ONE data file fetched over https
+# (`file_url`), with its licence text beside it (`license_url`). Unlike a
+# PDF book, a data file is a "latest" pointer, so it is downloaded again on
+# every fetch and replaced only when the download completed.
+MAX_FILE_BYTES = 300 * 1024 * 1024
+
+
+def _fetch_file(name, url, dest, save_as=None):
+    import urllib.request
+    if not (isinstance(url, str) and url.startswith("https://")):
+        print(f"[!] {name}: file_url must be https, skipping ({url!r})")
+        return False
+    dest.mkdir(parents=True, exist_ok=True)
+    fname = save_as or Path(urllib.parse.urlparse(url).path).name
+    if not re.match(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$", fname or ""):
+        print(f"[!] {name}: unusable file name in {url!r}, skipping")
+        return False
+    out, part = dest / fname, dest / (fname + ".part")
+    print(f"[+] {name}: downloading {url}")
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "grimoire"})
+        got = 0
+        with urllib.request.urlopen(req, timeout=120) as r, open(part, "wb") as fh:
+            while True:
+                chunk = r.read(1 << 20)
+                if not chunk:
+                    break
+                got += len(chunk)
+                if got > MAX_FILE_BYTES:
+                    raise ValueError("larger than the 300 MB limit")
+                fh.write(chunk)
+        os.replace(part, out)
+        return True
+    except Exception as e:
+        print(f"[!] {name}: download failed ({e})"
+              + (" - keeping the copy already here" if out.exists() else ""))
+        try:
+            part.unlink()
+        except OSError:
+            pass
+        return False
+
+
 def cmd_fetch(args):
     config.SRC_DIR.mkdir(parents=True, exist_ok=True)
     sources = load_sources()
@@ -224,6 +267,15 @@ def cmd_fetch(args):
             continue
         if s.get("pdf_url"):
             _fetch_pdf(name, s["pdf_url"], dest)
+            continue
+        if s.get("file_url"):
+            _fetch_file(name, s["file_url"], dest)
+            if s.get("license_url"):
+                suffix = Path(urllib.parse.urlparse(
+                    str(s["license_url"])).path).suffix.lower()
+                _fetch_file(name, s["license_url"], dest,
+                            save_as="LICENSE" + (suffix if suffix in
+                                                 (".txt", ".md") else ".txt"))
             continue
         repo = s.get("repo")
         if not repo:
@@ -509,6 +561,14 @@ def cmd_index(args):
     idx.create()
     try:
         new_state, reindexed, skipped = {}, 0, 0
+        # ATK fork: data sources (`convert:`) are rewritten as documents
+        # first - a pure text transformation, see convert.py
+        for s in load_sources():
+            if s.get("convert") and s.get("type") != "local":
+                from . import convert
+                print(f"[~] {s['name']}: " + convert.run(
+                    str(s["convert"]), config.SRC_DIR / s["name"],
+                    str(s.get("notice") or "")))
         units = [(s["name"],
                   s.get("category", "other"),
                   Path(s["path"]).expanduser() if s.get("type") == "local"

@@ -681,5 +681,237 @@ class TestNoExecution(unittest.TestCase):
             self.assertNotIn("grimoire_context", text, p["name"])
 
 
+# --------------------------------------------------------------------------- #
+# ATK fork (2026-12-04): data sources (MITRE ATT&CK, D3FEND) -> documents
+# --------------------------------------------------------------------------- #
+ATTACK_BUNDLE = {"type": "bundle", "objects": [
+    {"type": "x-mitre-tactic", "id": "x-mitre-tactic--1", "name": "Execution",
+     "x_mitre_shortname": "execution"},
+    {"type": "attack-pattern", "id": "attack-pattern--p",
+     "name": "Command and Scripting Interpreter",
+     "external_references": [{"source_name": "mitre-attack", "external_id": "T1059",
+                              "url": "https://attack.mitre.org/techniques/T1059"}],
+     "kill_chain_phases": [{"kill_chain_name": "mitre-attack", "phase_name": "execution"}],
+     "description": "Adversaries may abuse interpreters.(Citation: Some Report)"},
+    {"type": "attack-pattern", "id": "attack-pattern--c", "name": "PowerShell",
+     "x_mitre_platforms": ["Windows"],
+     "external_references": [{"source_name": "mitre-attack", "external_id": "T1059.001",
+                              "url": "https://attack.mitre.org/techniques/T1059/001"}],
+     "kill_chain_phases": [{"kill_chain_name": "mitre-attack", "phase_name": "execution"}],
+     "description": "Adversaries may abuse <code>PowerShell</code> stixmagicword.",
+     "x_mitre_detection": "Enable script block logging."},
+    {"type": "attack-pattern", "id": "attack-pattern--r", "name": "Revoked", "revoked": True,
+     "external_references": [{"source_name": "mitre-attack", "external_id": "T9999"}]},
+    {"type": "attack-pattern", "id": "attack-pattern--x", "name": "Bad id",
+     "external_references": [{"source_name": "mitre-attack",
+                              "external_id": "../../escape"}]},
+    {"type": "course-of-action", "id": "course-of-action--m", "name": "Code Signing",
+     "description": "Enforce signing.",
+     "external_references": [{"source_name": "mitre-attack", "external_id": "M1045"}]},
+    {"type": "x-mitre-detection-strategy", "id": "x-mitre-detection-strategy--d",
+     "name": "Detect PowerShell abuse",
+     "external_references": [{"source_name": "mitre-attack", "external_id": "DET0001"}]},
+    {"type": "relationship", "relationship_type": "subtechnique-of",
+     "source_ref": "attack-pattern--c", "target_ref": "attack-pattern--p"},
+    {"type": "relationship", "relationship_type": "mitigates",
+     "source_ref": "course-of-action--m", "target_ref": "attack-pattern--c",
+     "description": "Allow signed scripts only."},
+    {"type": "relationship", "relationship_type": "detects",
+     "source_ref": "x-mitre-detection-strategy--d", "target_ref": "attack-pattern--c"},
+]}
+D3FEND_CSV = ('ID,D3FEND Tactic,D3FEND Technique,D3FEND Technique Level 0,'
+              'D3FEND Technique Level 1,Definition\n'
+              'D3-FA,Detect,File Analysis,,,\n'
+              'D3-FH,Detect,,File Hashing,,"Employing file hash comparisons, to '
+              'detect known malware d3magicword."\n'
+              'D3-FHX,Detect,,,Deep File Hashing,"A deeper level."\n'
+              'D3-NTA,Detect,Network Traffic Analysis,,,"Analyzing traffic."\n')
+NOTICE = "(c) 2026 The MITRE Corporation. Reproduced with permission."
+
+
+class TestDataSources(unittest.TestCase):
+    def setUp(self):
+        from grimoire_app import convert
+        self.convert = convert
+        self.tmp = Path(tempfile.mkdtemp(prefix="grimoire-convert-"))
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_attack_technique_page_reads_like_a_document(self):
+        pages = self.convert.attack_pages(ATTACK_BUNDLE, NOTICE)
+        self.assertEqual(sorted(pages), ["M1045", "T1059", "T1059.001"])
+        page = pages["T1059.001"]
+        self.assertTrue(page.startswith("# T1059.001 PowerShell (MITRE ATT&CK technique)"))
+        for want in ("- Tactics: Execution", "- Platforms: Windows",
+                     "- Sub-technique of: T1059 Command and Scripting Interpreter",
+                     "## How it is detected", "Enable script block logging.",
+                     "- DET0001 Detect PowerShell abuse",
+                     "- M1045 Code Signing: Allow signed scripts only."):
+            self.assertIn(want, page)
+        self.assertNotIn("<code>", page)
+        self.assertNotIn("Citation", pages["T1059"])
+        self.assertIn("- T1059.001 PowerShell", pages["M1045"])
+
+    def test_every_generated_page_carries_the_copyright_notice(self):
+        pages = dict(self.convert.attack_pages(ATTACK_BUNDLE, NOTICE))
+        import csv as _csv
+        pages.update(self.convert.d3fend_pages(
+            _csv.DictReader(io.StringIO(D3FEND_CSV)), NOTICE))
+        self.assertTrue(pages)
+        for name, text in pages.items():
+            self.assertTrue(text.rstrip().endswith(NOTICE), name)
+
+    def test_d3fend_hierarchy_comes_from_the_columns(self):
+        import csv as _csv
+        pages = self.convert.d3fend_pages(_csv.DictReader(io.StringIO(D3FEND_CSV)))
+        self.assertEqual(sorted(pages), ["D3-FA", "D3-FH", "D3-FHX", "D3-NTA"])
+        self.assertIn("# D3-FH File Hashing (MITRE D3FEND defensive technique)",
+                      pages["D3-FH"])
+        self.assertIn("- Part of: File Analysis", pages["D3-FH"])
+        self.assertIn("- Part of: File Analysis > File Hashing", pages["D3-FHX"])
+        self.assertNotIn("Part of", pages["D3-NTA"])
+        self.assertIn("comparisons, to detect", pages["D3-FH"])
+
+    def test_run_writes_once_and_drops_pages_that_went_away(self):
+        base = self.tmp / "mitre-attack"
+        base.mkdir()
+        src = base / "enterprise-attack.json"
+        src.write_text(json.dumps(ATTACK_BUNDLE), encoding="utf-8")
+        self.assertIn("-> 3 pages", self.convert.run("attack-stix", base, NOTICE))
+        out = base / self.convert.GENERATED_DIR
+        self.assertEqual(sorted(f.name for f in out.glob("*.md")),
+                         ["M1045.md", "T1059.001.md", "T1059.md"])
+        self.assertFalse(any(self.tmp.rglob("escape*")), "an id cannot name a path")
+        self.assertIn("unchanged", self.convert.run("attack-stix", base, NOTICE))
+        smaller = {"objects": [o for o in ATTACK_BUNDLE["objects"]
+                               if o.get("id") != "course-of-action--m"]}
+        src.write_text(json.dumps(smaller), encoding="utf-8")
+        os.utime(src, (1, 1))
+        self.assertIn("-> 2 pages", self.convert.run("attack-stix", base, NOTICE))
+        self.assertFalse((out / "M1045.md").exists())
+
+    def test_run_never_raises(self):
+        base = self.tmp / "x"
+        base.mkdir()
+        self.assertIn("unknown convert kind", self.convert.run("yaml-bomb", base))
+        self.assertIn("no .json file", self.convert.run("attack-stix", base))
+        (base / "broken.json").write_text("{not json", encoding="utf-8")
+        self.assertIn("could not convert", self.convert.run("attack-stix", base))
+        (base / "empty.csv").write_text("a,b\n1,2\n", encoding="utf-8")
+        self.assertIn("nothing this converter recognises",
+                      self.convert.run("d3fend-csv", base))
+        self.assertIn("cannot read", self.convert.run("d3fend-csv", self.tmp / "gone"))
+
+
+class TestDataSourcesEndToEnd(unittest.TestCase):
+    """fetch (download mocked) -> convert -> index -> search -> read."""
+    _CFG = ("DATA", "SRC_DIR", "INDEX_DB", "INDEX_STATE", "CUSTOM_DIR",
+            "SOURCES_FILE")
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="grimoire-data-"))
+        self._orig = {k: getattr(config, k) for k in self._CFG}
+        config.DATA = self.tmp / "data"
+        config.SRC_DIR = config.DATA / "sources"
+        config.INDEX_DB = config.DATA / "index.db"
+        config.INDEX_STATE = config.DATA / "index_state.json"
+        config.CUSTOM_DIR = self.tmp / "custom"
+        config.SOURCES_FILE = self.tmp / "sources.yaml"
+        config.SRC_DIR.mkdir(parents=True)
+
+    def tearDown(self):
+        import shutil
+        for k, v in self._orig.items():
+            setattr(config, k, v)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _sources(self):
+        config.SOURCES_FILE.write_text(
+            "sources:\n"
+            "- name: mitre-attack\n"
+            "  file_url: https://example.invalid/enterprise-attack.json\n"
+            "  license_url: https://example.invalid/LICENSE.txt\n"
+            "  convert: attack-stix\n"
+            "  category: attack\n"
+            f"  notice: '{NOTICE}'\n"
+            "- name: mitre-d3fend\n"
+            "  file_url: https://example.invalid/d3fend.csv\n"
+            "  convert: d3fend-csv\n"
+            "  category: defend\n", encoding="utf-8")
+
+    def _urlopen(self, payloads):
+        class Resp(io.BytesIO):
+            def __enter__(self_):
+                return self_
+
+            def __exit__(self_, *a):
+                return False
+
+        def fake(req, timeout=0):
+            url = req.full_url if hasattr(req, "full_url") else str(req)
+            for tail, body in payloads.items():
+                if url.endswith(tail):
+                    return Resp(body)
+            raise urllib.error.URLError("not found")
+        return mock.patch("urllib.request.urlopen", fake)
+
+    def test_fetch_convert_index_search(self):
+        self._sources()
+        payloads = {"enterprise-attack.json": json.dumps(ATTACK_BUNDLE).encode(),
+                    "LICENSE.txt": b"ATT&CK terms of use ...",
+                    "d3fend.csv": D3FEND_CSV.encode()}
+        with self._urlopen(payloads), contextlib.redirect_stdout(io.StringIO()):
+            model.cmd_fetch(types.SimpleNamespace(only=None))
+            model.cmd_index(types.SimpleNamespace(force=False))
+        base = config.SRC_DIR / "mitre-attack"
+        self.assertTrue((base / "LICENSE.txt").is_file())
+        self.assertTrue((base / "_generated" / "T1059.001.md").is_file())
+        hits = model.search("stixmagicword")
+        self.assertEqual(len(hits), 1)
+        self.assertIn("_generated/T1059.001.md", repr(tuple(hits[0])))
+        self.assertIn("mitre-attack", repr(tuple(hits[0])))
+        self.assertTrue(model.search("d3magicword"))
+        self.assertIn("attack", model.categories())
+        self.assertIn("defend", model.categories())
+        text = model.doc_text("mitre-attack", "_generated/T1059.001.md")
+        self.assertIn("MITRE Corporation", str(text))
+
+    def test_a_failed_download_keeps_the_copy_already_there(self):
+        self._sources()
+        dest = config.SRC_DIR / "mitre-d3fend"
+        dest.mkdir(parents=True)
+        (dest / "d3fend.csv").write_text(D3FEND_CSV, encoding="utf-8")
+        with self._urlopen({}), contextlib.redirect_stdout(io.StringIO()) as out:
+            model.cmd_fetch(types.SimpleNamespace(only=["mitre-d3fend"]))
+        self.assertIn("keeping the copy already here", out.getvalue())
+        self.assertEqual((dest / "d3fend.csv").read_text(encoding="utf-8"), D3FEND_CSV)
+        self.assertFalse((dest / "d3fend.csv.part").exists())
+
+    def test_file_url_must_be_https_and_a_plain_file_name(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertFalse(model._fetch_file("x", "http://example.invalid/a.json",
+                                               self.tmp / "d"))
+            self.assertFalse(model._fetch_file("x", "file:///etc/passwd", self.tmp / "d"))
+            self.assertFalse(model._fetch_file("x", "https://example.invalid/",
+                                               self.tmp / "d"))
+        self.assertIn("must be https", out.getvalue())
+        self.assertFalse((self.tmp / "d" / "passwd").exists())
+
+    def test_the_shipped_manifest_names_both_with_their_notices(self):
+        import yaml
+        here = Path(__file__).resolve().parent
+        data = yaml.safe_load((here / "sources.yaml").read_text(encoding="utf-8"))
+        by = {s["name"]: s for s in data["sources"]}
+        for name, kind in (("mitre-attack", "attack-stix"),
+                           ("mitre-d3fend", "d3fend-csv")):
+            s = by[name]
+            self.assertEqual(s["convert"], kind)
+            self.assertTrue(s["file_url"].startswith("https://"))
+            self.assertIn("The MITRE Corporation", s["notice"])
+            self.assertTrue(model._safe_source_name(name))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

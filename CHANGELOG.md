@@ -1,5 +1,14 @@
 # Changelog
 
+## ATK fork - 2026-12-04
+- Added data sources: `file_url` (one https file, re-downloaded on each
+  update), `license_url`, and `convert: attack-stix | d3fend-csv`, which
+  rewrites MITRE ATT&CK (STIX JSON) and MITRE D3FEND (CSV) as one markdown
+  page per technique before indexing (`grimoire_app/convert.py`, pure text,
+  no execution). Every generated page carries MITRE's copyright notice.
+- `sources.yaml`: added `mitre-attack` and `mitre-d3fend`.
+- `grimoire.py` header and README now describe the defensive read-only fork.
+
 ## 1.2.0+atk1 - ATK defensive read-only fork
 
 - Removed all execution capability from the code: `runner.py`, `context.py`,

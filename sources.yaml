@@ -21,6 +21,12 @@
 #   docs_dir  : (optional) only download/index this subfolder
 #   sparse    : (optional) explicit paths/globs to download
 #   index_ext : (optional) extra file extensions to index, e.g. [.ipynb]
+#   file_url  : (instead of repo) ONE data file fetched over https
+#   license_url: (with file_url) the licence text, saved beside the data
+#   convert   : (with file_url) attack-stix | d3fend-csv - rewrite the data
+#               file as one readable page per technique, then index those
+#   notice    : (with convert) the copyright line put at the foot of every
+#               generated page - the licence requires it on each copy
 #
 # After editing, run "Update Library.bat" to download + re-index.
 
@@ -116,3 +122,32 @@ sources:
   title: inspectrum (signal analysis)
   repo: https://github.com/miek/inspectrum
   category: sdr
+# --- MITRE ATT&CK and D3FEND (added 2026-12-04) -----------------------------
+# What a technique IS, how it is detected and what to do about it, so a
+# finding's technique id (T1059.001) resolves to text that can be cited.
+# Both are data files, converted to one page per technique at index time.
+# Terms read 2026-12-04: each grants a royalty-free licence for research,
+# development and commercial purposes and requires the copyright notice and
+# the licence on every copy - hence `notice` and `license_url`.
+- name: mitre-attack
+  title: MITRE ATT&CK Enterprise (techniques, detections, mitigations)
+  file_url: https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/enterprise-attack/enterprise-attack.json
+  license_url: https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/LICENSE.txt
+  convert: attack-stix
+  category: attack
+  notice: >-
+    (c) 2026 The MITRE Corporation. This work is reproduced and distributed
+    with the permission of The MITRE Corporation. MITRE ATT&CK(R) content,
+    used under the ATT&CK Terms of Use:
+    https://attack.mitre.org/resources/legal-and-branding/terms-of-use/
+    (a copy is in this source's folder as LICENSE.txt). Reformatted from the
+    ATT&CK STIX data; provided "as is".
+- name: mitre-d3fend
+  title: MITRE D3FEND (defensive techniques)
+  file_url: https://d3fend.mitre.org/ontologies/d3fend/1.6.0/d3fend.csv
+  convert: d3fend-csv
+  category: defend
+  notice: >-
+    (c) 2025 The MITRE Corporation. MITRE D3FEND(TM) content, used under the
+    D3FEND Terms of Use: https://d3fend.mitre.org/tou . Reformatted from
+    d3fend.csv version 1.6.0; provided "as is".

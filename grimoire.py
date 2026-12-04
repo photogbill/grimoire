@@ -2,21 +2,21 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Penthertz (Sébastien Dudek)
 """
-Grimoire - offline pentest documentation aggregator + unified search for RF-Swift.
+ATK Grimoire - a defensive, READ-ONLY reference library with one offline search.
 
-Pulls a curated set of security knowledge bases (HackTricks, PayloadsAllTheThings,
-OWASP guides, the LOTL databases, ...), indexes all their markdown/yaml into a
-single full-text search index, and serves a web UI: type "ssrf", "xss", "sql",
-"kerberoast", ... and it surfaces the matching docs across every source.
+A fork of Penthertz Grimoire for the Analyst Toolkit (ATK). It downloads the
+reference documents listed in sources.yaml (incident response and forensics,
+hardening guidance, RF/SDR/DSP education), indexes their text into a single
+full-text search index, and serves that search through a local web page and a
+read-only MCP server. It cannot run commands, install software or probe a
+host or network: that code was removed from this fork, not switched off.
 
 Subcommands:
-  fetch   git clone/pull every source in sources.yaml into data/sources/
-  build   (optional) run each source's native builder (mdbook/mkdocs) -> data/build/
-          (widens that source's doc-only checkout to the full repo first)
-  index   (re)build the unified SQLite FTS5 search index from markdown/yaml
-  serve   start the web search interface (http://127.0.0.1:8000 by default)
+  fetch   git clone/pull the document files of every source in sources.yaml
+  index   (re)build the unified SQLite FTS5 search index
+  serve   start the web search page (http://127.0.0.1:8000 by default)
   all     fetch + index   (the usual one-shot)
-  mcp     expose Grimoire over the Model Context Protocol (attach Claude/etc.)
+  mcp     read-only Model Context Protocol server for a local model
 
 Your own docs: drop markdown into ./custom/ (auto-indexed), or add a
 `type: local` entry to sources.yaml pointing at a path.
